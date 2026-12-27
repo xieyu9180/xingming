@@ -2,15 +2,6 @@ name: clashself-android
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/clashself-android.yml'
-      - 'android/**'
-      - 'lib/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
 
 permissions:
   contents: read
