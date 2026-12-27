@@ -27,6 +27,7 @@ void main() {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      startupDiagnostics.setStage('Dart main 已进入，正在设置错误诊断…');
       FlutterError.onError = (details) {
         FlutterError.presentError(details);
         startupDiagnostics.reportFrameworkFailure(details);
@@ -38,6 +39,7 @@ void main() {
         });
       };
       ErrorWidget.builder = startupDiagnostics.buildErrorWidget;
+      startupDiagnostics.setStage('Dart 错误处理已就绪，正在启动诊断界面…');
       runApp(StartupDiagnosticsHost(diagnostics: startupDiagnostics));
 
       try {

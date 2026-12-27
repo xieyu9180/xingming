@@ -1,6 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+const _startupDiagnosticChannel = MethodChannel(
+  'com.follow.clash/startup_diagnostics',
+);
 
 class StartupDiagnosticFailure {
   const StartupDiagnosticFailure({
@@ -33,6 +40,7 @@ class StartupDiagnostics extends ChangeNotifier {
     if (_failure != null || _stage == value) return;
     _stage = value;
     notifyListeners();
+    unawaited(_publishNativeStatus());
   }
 
   void installApplication(Widget application) {
@@ -40,6 +48,7 @@ class StartupDiagnostics extends ChangeNotifier {
     _application = application;
     _stage = '主界面开始构建，等待 Flutter 首帧…';
     notifyListeners();
+    unawaited(_publishNativeStatus());
   }
 
   void markFirstFrameRendered() {
@@ -52,6 +61,19 @@ class StartupDiagnostics extends ChangeNotifier {
 
   void reportZoneFailure(Object error, StackTrace stack) {
     _report(kind: 'Flutter 运行时未捕获异常', error: error, stack: stack);
+  }
+
+  Future<void> _publishNativeStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final failure = _failure;
+    final status = failure == null
+        ? _stage
+        : '${failure.kind}: ${failure.error}';
+    try {
+      await _startupDiagnosticChannel.invokeMethod<void>('setStatus', status);
+    } catch (_) {
+      // The native overlay is diagnostic-only; channel failures must not alter startup.
+    }
   }
 
   void reportFrameworkFailure(FlutterErrorDetails details) {
@@ -104,6 +126,7 @@ class StartupDiagnostics extends ChangeNotifier {
     );
     _stage = kind;
     _application = null;
+    unawaited(_publishNativeStatus());
     // Framework errors can arrive during build; notify after the current frame
     // callback so the diagnostic host does not dirty an ancestor mid-build.
     scheduleMicrotask(notifyListeners);
