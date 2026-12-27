@@ -41,6 +41,10 @@ void main() {
       runApp(StartupDiagnosticsHost(diagnostics: startupDiagnostics));
 
       try {
+        startupDiagnostics.setStage('诊断界面已提交，等待 Flutter 首帧绘制…');
+        await WidgetsBinding.instance.endOfFrame;
+        startupDiagnostics.setStage('诊断界面首帧已绘制，开始启动核心…');
+
         if (Platform.isWindows || Platform.isLinux) {
           startupDiagnostics.setStage('准备桌面偏好设置存储…');
           SharedPreferencesStorePlatform.instance = AtomicFilePreferencesStore(
