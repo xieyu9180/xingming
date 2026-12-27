@@ -1,0 +1,398 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+class StartupDiagnosticFailure {
+  const StartupDiagnosticFailure({
+    required this.kind,
+    required this.stage,
+    required this.error,
+    required this.stack,
+    required this.elapsed,
+  });
+
+  final String kind;
+  final String stage;
+  final Object error;
+  final StackTrace stack;
+  final Duration elapsed;
+}
+
+class StartupDiagnostics extends ChangeNotifier {
+  String _stage = '准备启动诊断界面…';
+  Widget? _application;
+  StartupDiagnosticFailure? _failure;
+  final DateTime _startedAt = DateTime.now();
+
+  String get stage => _stage;
+  Widget? get application => _application;
+  StartupDiagnosticFailure? get failure => _failure;
+  Duration get elapsed => DateTime.now().difference(_startedAt);
+
+  void setStage(String value) {
+    if (_failure != null || _stage == value) return;
+    _stage = value;
+    notifyListeners();
+  }
+
+  void installApplication(Widget application) {
+    if (_failure != null) return;
+    _application = application;
+    _stage = '主界面开始构建，等待 Flutter 首帧…';
+    notifyListeners();
+  }
+
+  void markFirstFrameRendered() {
+    setStage('Flutter 首帧回调已完成');
+  }
+
+  void reportInitializationFailure(Object error, StackTrace stack) {
+    _report(kind: '启动初始化失败', error: error, stack: stack);
+  }
+
+  void reportZoneFailure(Object error, StackTrace stack) {
+    _report(kind: 'Flutter 运行时未捕获异常', error: error, stack: stack);
+  }
+
+  void reportFrameworkFailure(FlutterErrorDetails details) {
+    _report(
+      kind: 'Flutter 构建、布局或绘制异常',
+      error: details.exception,
+      stack: details.stack ?? StackTrace.current,
+    );
+  }
+
+  Widget buildErrorWidget(FlutterErrorDetails details) {
+    reportFrameworkFailure(details);
+    final failure = _failure!;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFF321F20),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Flutter 页面构建异常\n阶段：${failure.stage}\n'
+              '${failure.error}',
+              maxLines: 8,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFFFFE8E8),
+                fontSize: 16,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _report({
+    required String kind,
+    required Object error,
+    required StackTrace stack,
+  }) {
+    if (_failure != null) return;
+    _failure = StartupDiagnosticFailure(
+      kind: kind,
+      stage: _stage,
+      error: error,
+      stack: stack,
+      elapsed: elapsed,
+    );
+    _stage = kind;
+    _application = null;
+    // Framework errors can arrive during build; notify after the current frame
+    // callback so the diagnostic host does not dirty an ancestor mid-build.
+    scheduleMicrotask(notifyListeners);
+  }
+}
+
+final startupDiagnostics = StartupDiagnostics();
+
+class StartupDiagnosticsHost extends StatelessWidget {
+  const StartupDiagnosticsHost({super.key, required this.diagnostics});
+
+  final StartupDiagnostics diagnostics;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: diagnostics,
+      builder: (context, _) {
+        final failure = diagnostics.failure;
+        if (failure != null) {
+          return _StartupFailureApp(failure: failure);
+        }
+        final application = diagnostics.application;
+        if (application == null) {
+          return _StartupProgressApp(diagnostics: diagnostics);
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            _FirstFrameProbe(diagnostics: diagnostics, child: application),
+            Positioned(
+              top: 44,
+              left: 10,
+              right: 10,
+              child: _StartupStatusBadge(diagnostics: diagnostics),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FirstFrameProbe extends StatefulWidget {
+  const _FirstFrameProbe({required this.diagnostics, required this.child});
+
+  final StartupDiagnostics diagnostics;
+  final Widget child;
+
+  @override
+  State<_FirstFrameProbe> createState() => _FirstFrameProbeState();
+}
+
+class _FirstFrameProbeState extends State<_FirstFrameProbe> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.diagnostics.markFirstFrameRendered();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _StartupProgressApp extends StatelessWidget {
+  const _StartupProgressApp({required this.diagnostics});
+
+  final StartupDiagnostics diagnostics;
+
+  @override
+  Widget build(BuildContext context) {
+    return WidgetsApp(
+      color: const Color(0xFF20242B),
+      debugShowCheckedModeBanner: false,
+      home: _StartupProgressPage(diagnostics: diagnostics),
+    );
+  }
+}
+
+class _StartupProgressPage extends StatefulWidget {
+  const _StartupProgressPage({required this.diagnostics});
+
+  final StartupDiagnostics diagnostics;
+
+  @override
+  State<_StartupProgressPage> createState() => _StartupProgressPageState();
+}
+
+class _StartupProgressPageState extends State<_StartupProgressPage> {
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elapsed = widget.diagnostics.elapsed.inSeconds;
+    return ColoredBox(
+      color: const Color(0xFF20242B),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                '星明启动诊断',
+                style: TextStyle(
+                  color: Color(0xFFF5F5F5),
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                '当前初始化步骤',
+                style: TextStyle(color: Color(0xFFB9C1CC), fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              AnimatedBuilder(
+                animation: widget.diagnostics,
+                builder: (context, _) => Text(
+                  widget.diagnostics.stage,
+                  style: const TextStyle(
+                    color: Color(0xFFFFFFFF),
+                    fontSize: 19,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '已运行 $elapsed 秒',
+                style: const TextStyle(color: Color(0xFFB9C1CC), fontSize: 14),
+              ),
+              const SizedBox(height: 30),
+              const Text(
+                '如果步骤长时间不变，启动停在该初始化阶段；如果 Flutter 页面构建失败，会切换到显示异常与堆栈的诊断页。',
+                style: TextStyle(
+                  color: Color(0xFFD1D6DE),
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StartupStatusBadge extends StatefulWidget {
+  const _StartupStatusBadge({required this.diagnostics});
+
+  final StartupDiagnostics diagnostics;
+
+  @override
+  State<_StartupStatusBadge> createState() => _StartupStatusBadgeState();
+}
+
+class _StartupStatusBadgeState extends State<_StartupStatusBadge> {
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elapsed = widget.diagnostics.elapsed.inSeconds;
+    return IgnorePointer(
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xE820242B),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: AnimatedBuilder(
+              animation: widget.diagnostics,
+              builder: (context, _) => Text(
+                '诊断 · $elapsed 秒 · ${widget.diagnostics.stage}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFF5F5F5),
+                  fontSize: 12,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StartupFailureApp extends StatelessWidget {
+  const _StartupFailureApp({required this.failure});
+
+  final StartupDiagnosticFailure failure;
+
+  @override
+  Widget build(BuildContext context) {
+    return WidgetsApp(
+      color: const Color(0xFF321F20),
+      debugShowCheckedModeBanner: false,
+      home: SafeArea(child: _StartupFailurePage(failure: failure)),
+    );
+  }
+}
+
+class _StartupFailurePage extends StatelessWidget {
+  const _StartupFailurePage({required this.failure});
+
+  final StartupDiagnosticFailure failure;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFF321F20),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              failure.kind,
+              style: const TextStyle(
+                color: Color(0xFFFFE8E8),
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '停留阶段：${failure.stage}\n'
+              '运行时长：${failure.elapsed.inSeconds} 秒',
+              style: const TextStyle(
+                color: Color(0xFFFFD7D7),
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Text(
+                  '异常：\n${failure.error}\n\n堆栈：\n${failure.stack}',
+                  style: const TextStyle(
+                    color: Color(0xFFFFF2F2),
+                    fontSize: 13,
+                    height: 1.4,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

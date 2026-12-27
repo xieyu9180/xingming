@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:native/native.dart' show NetworkState;
 
 import 'selfui/self_home.dart';
+import 'startup_diagnostics.dart';
 
 Widget buildManagerStack({
   required bool isDesktop,
@@ -70,10 +71,17 @@ class ApplicationState extends ConsumerState<Application> {
     super.initState();
     SystemNavigator.setFrameworkHandlesBack(true);
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
-      if (globalState.navigatorKey.currentContext != null) {
-        await bootstrap.attach();
-      } else {
-        exit(0);
+      try {
+        if (globalState.navigatorKey.currentContext != null) {
+          startupDiagnostics.setStage('首帧已绘制；正在执行 bootstrap.attach()…');
+          await bootstrap.attach();
+          startupDiagnostics.setStage('首帧与 bootstrap.attach() 均已完成。');
+        } else {
+          throw StateError('首帧后导航上下文未建立。');
+        }
+      } catch (error, stack) {
+        startupDiagnostics.reportInitializationFailure(error, stack);
+        return;
       }
       _autoUpdateProfilesTask();
       _initLink();
