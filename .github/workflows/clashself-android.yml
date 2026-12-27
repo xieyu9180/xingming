@@ -73,6 +73,10 @@ jobs:
           flutter --version
           flutter pub get
 
+      - name: Flutter static analysis
+        continue-on-error: true
+        run: flutter analyze --no-pub
+
       - name: Build Android arm64 APK
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}

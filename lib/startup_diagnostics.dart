@@ -9,6 +9,16 @@ const _startupDiagnosticChannel = MethodChannel(
   'com.follow.clash/startup_diagnostics',
 );
 
+PageRoute<T> _diagnosticPageRouteBuilder<T>(
+  RouteSettings settings,
+  WidgetBuilder builder,
+) => PageRouteBuilder<T>(
+  settings: settings,
+  pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+  transitionDuration: Duration.zero,
+  reverseTransitionDuration: Duration.zero,
+);
+
 class StartupDiagnosticFailure {
   const StartupDiagnosticFailure({
     required this.kind,
@@ -203,6 +213,7 @@ class _StartupProgressApp extends StatelessWidget {
     return WidgetsApp(
       color: const Color(0xFF20242B),
       debugShowCheckedModeBanner: false,
+      pageRouteBuilder: _diagnosticPageRouteBuilder,
       home: _StartupProgressPage(diagnostics: diagnostics),
     );
   }
@@ -362,6 +373,7 @@ class _StartupFailureApp extends StatelessWidget {
     return WidgetsApp(
       color: const Color(0xFF321F20),
       debugShowCheckedModeBanner: false,
+      pageRouteBuilder: _diagnosticPageRouteBuilder,
       home: SafeArea(child: _StartupFailurePage(failure: failure)),
     );
   }
