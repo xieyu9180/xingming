@@ -22,7 +22,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/system-images "$AGENT_TOOLSDIRECTORY/CodeQL" || true
+          sudo docker image prune --all --force || true
+          df -h /
       - name: Fetch CA certificates
         shell: bash
         run: |
