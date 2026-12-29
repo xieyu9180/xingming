@@ -55,7 +55,10 @@ class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
   Widget build(BuildContext context) {
     return LiquidGlassWidgets.wrap(
       theme: GlassThemeData.ios27(brightness: widget.palette.brightness),
-      child: SelfTheme(palette: widget.palette, child: _buildPage(context)),
+      child: SelfTheme(
+        palette: widget.palette,
+        child: Builder(builder: (context) => _buildPage(context)),
+      ),
     );
   }
 
