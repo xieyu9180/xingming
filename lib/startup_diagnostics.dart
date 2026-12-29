@@ -163,17 +163,20 @@ class StartupDiagnosticsHost extends StatelessWidget {
         if (application == null) {
           return _StartupProgressApp(diagnostics: diagnostics);
         }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            _FirstFrameProbe(diagnostics: diagnostics, child: application),
-            Positioned(
-              top: 44,
-              left: 10,
-              right: 10,
-              child: _StartupStatusBadge(diagnostics: diagnostics),
-            ),
-          ],
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _FirstFrameProbe(diagnostics: diagnostics, child: application),
+              Positioned(
+                top: 44,
+                left: 10,
+                right: 10,
+                child: _StartupStatusBadge(diagnostics: diagnostics),
+              ),
+            ],
+          ),
         );
       },
     );
