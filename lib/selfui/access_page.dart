@@ -22,6 +22,44 @@ class SelfAccessPage extends ConsumerStatefulWidget {
 class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
   final _searchController = TextEditingController();
   String _query = '';
+  bool _loading = true;
+  bool _permissionDenied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadPackages());
+  }
+
+  /// 读取已安装应用；部分国产系统（HyperOS/MIUI、ColorOS 等）需要先授予
+  /// “读取应用列表”权限，否则系统只返回空列表。
+  Future<void> _loadPackages({bool request = true}) async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _permissionDenied = false;
+    });
+    final system = ref.read(systemActionProvider.notifier);
+    var granted = true;
+    try {
+      granted = await system.isInstalledAppsPermissionGranted();
+      if (!granted && request) {
+        granted = await system.requestInstalledAppsPermission();
+      }
+      await system.getPackages();
+    } catch (_) {
+      // 读取失败时保持空列表，下面按权限状态给出提示。
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _permissionDenied = !granted && ref.read(packagesProvider).isEmpty;
+    });
+  }
+
+  Future<void> _openSettings() async {
+    await ref.read(systemActionProvider.notifier).openAppSettings();
+  }
 
   @override
   void dispose() {
@@ -175,10 +213,16 @@ class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
                 ),
               ),
               Expanded(
-                child: shown.isEmpty
+                child: _permissionDenied
+                    ? _buildPermissionHint(context)
+                    : shown.isEmpty
                     ? Center(
                         child: Text(
-                          packages.isEmpty ? '正在读取应用列表…' : '没有匹配的应用',
+                          _loading
+                              ? '正在读取应用列表…'
+                              : packages.isEmpty
+                              ? '没有读到应用，返回后重新进入再试'
+                              : '没有匹配的应用',
                           style: selfStyle(
                             context,
                             AppTextStyle.body,
@@ -200,6 +244,54 @@ class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
               ),
             ] else
               const Spacer(),
+          ],
+        ),
+      ),
+    );
+  }
+  Widget _buildPermissionHint(BuildContext context) {
+    final palette = widget.palette;
+    Widget button(String label, VoidCallback onTap, {bool primary = false}) {
+      return SelfTap(
+        radius: 999,
+        color: primary ? palette.accent : palette.innerSolid,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Text(
+            label,
+            style: selfStyle(
+              context,
+              AppTextStyle.subheadline,
+              color: primary ? palette.onAccent : palette.text,
+              emphasized: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '需要“读取应用列表”权限才能选择应用。\n'
+              '如果没有弹出授权框，请到 设置 → 应用 → 本应用 → 权限 里打开“获取应用列表”。',
+              textAlign: TextAlign.center,
+              style: selfStyle(context, AppTextStyle.body, color: palette.subText),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                button('去设置', _openSettings),
+                const SizedBox(width: 12),
+                button('重新读取', () => _loadPackages(), primary: true),
+              ],
+            ),
           ],
         ),
       ),
