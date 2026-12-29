@@ -41,6 +41,11 @@ class StartupDiagnostics extends ChangeNotifier {
   StartupDiagnosticFailure? _failure;
   final DateTime _startedAt = DateTime.now();
 
+  /// 主界面首帧画完一段时间后视为启动完成：隐藏诊断角标和原生状态条，
+  /// 之后的普通异常只记日志，不再整屏接管。
+  bool _settled = false;
+  bool get settled => _settled;
+
   String get stage => _stage;
   Widget? get application => _application;
   StartupDiagnosticFailure? get failure => _failure;
@@ -63,6 +68,19 @@ class StartupDiagnostics extends ChangeNotifier {
 
   void markFirstFrameRendered() {
     setStage('Flutter 首帧回调已完成');
+    Timer(const Duration(seconds: 3), _settle);
+  }
+
+  void _settle() {
+    if (_failure != null || _settled) return;
+    _settled = true;
+    notifyListeners();
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    unawaited(
+      _startupDiagnosticChannel
+          .invokeMethod<void>('hide')
+          .catchError((Object _) {}),
+    );
   }
 
   void reportInitializationFailure(Object error, StackTrace stack) {
@@ -96,7 +114,8 @@ class StartupDiagnostics extends ChangeNotifier {
 
   Widget buildErrorWidget(FlutterErrorDetails details) {
     reportFrameworkFailure(details);
-    final failure = _failure!;
+    final stage = _failure?.stage ?? _stage;
+    final error = _failure?.error ?? details.exception;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(
@@ -105,8 +124,8 @@ class StartupDiagnostics extends ChangeNotifier {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              'Flutter 页面构建异常\n阶段：${failure.stage}\n'
-              '${failure.error}',
+              'Flutter 页面构建异常\n阶段：$stage\n'
+              '$error',
               maxLines: 8,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -127,6 +146,11 @@ class StartupDiagnostics extends ChangeNotifier {
     required StackTrace stack,
   }) {
     if (_failure != null) return;
+    if (_settled) {
+      // 启动已完成：异常已由 FlutterError.presentError / 日志记录，
+      // 不再用诊断页替换整个应用。
+      return;
+    }
     _failure = StartupDiagnosticFailure(
       kind: kind,
       stage: _stage,
@@ -169,12 +193,13 @@ class StartupDiagnosticsHost extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               _FirstFrameProbe(diagnostics: diagnostics, child: application),
-              Positioned(
-                top: 44,
-                left: 10,
-                right: 10,
-                child: _StartupStatusBadge(diagnostics: diagnostics),
-              ),
+              if (!diagnostics.settled)
+                Positioned(
+                  top: 44,
+                  left: 10,
+                  right: 10,
+                  child: _StartupStatusBadge(diagnostics: diagnostics),
+                ),
             ],
           ),
         );

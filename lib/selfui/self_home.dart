@@ -29,12 +29,21 @@ class _SelfHomePageState extends ConsumerState<SelfHomePage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref
-            .read(commonActionProvider.notifier)
-            .setTrafficFeed(TrafficFeed.everySecond);
-      }
+      if (mounted) _syncTrafficFeed();
     });
+  }
+
+  /// 只有停在仪表盘时才每秒拉取网速，切到其他页就停掉，省电省 CPU。
+  void _syncTrafficFeed() {
+    ref
+        .read(commonActionProvider.notifier)
+        .setTrafficFeed(_tab == 0 ? TrafficFeed.everySecond : TrafficFeed.off);
+  }
+
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() => _tab = index);
+    _syncTrafficFeed();
   }
 
   @override
@@ -93,7 +102,7 @@ class _SelfHomePageState extends ConsumerState<SelfHomePage> {
                       index: _tab,
                       children: [
                         SelfDashboardPage(
-                          onOpenProfiles: () => setState(() => _tab = 2),
+                          onOpenProfiles: () => _selectTab(2),
                         ),
                         const SelfProxiesPage(),
                         const SelfProfilesPage(),
@@ -145,7 +154,7 @@ class _SelfHomePageState extends ConsumerState<SelfHomePage> {
                 ],
                 selectedIndex: _tab,
                 indicatorColor: accent.withValues(alpha: 0.22),
-                onTabSelected: (index) => setState(() => _tab = index),
+                onTabSelected: _selectTab,
               ),
             ),
           ],

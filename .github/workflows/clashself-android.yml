@@ -79,20 +79,20 @@ jobs:
 
       - name: Setup release signing
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::No signing secrets; APK is signed with a throwaway debug key and cannot upgrade over earlier builds."
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::warning::ANDROID_SIGNING_PASSWORD not set; APK is signed with a throwaway debug key and cannot upgrade over earlier builds."
             exit 0
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in android/signing/keystore.jks.enc \
+            -out android/app/keystore.jks \
+            -pass env:SIGNING_PASSWORD
           {
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
+            echo "storePassword=$SIGNING_PASSWORD"
+            echo "keyAlias=xingming"
+            echo "keyPassword=$SIGNING_PASSWORD"
           } >> android/local.properties
 
       - name: Build Android arm64 APK

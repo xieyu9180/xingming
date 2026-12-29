@@ -1,6 +1,7 @@
 package com.follow.clash
 
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
@@ -14,7 +15,6 @@ import com.follow.clash.plugins.LinkPlugin
 import com.follow.clash.plugins.ServicePlugin
 import com.follow.clash.plugins.WifiSsidPlugin
 import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.MethodChannel
@@ -40,10 +40,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun getRenderMode(): RenderMode = RenderMode.texture
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestHighestRefreshRate()
         installNativeStatusView()
         flutterEngine?.renderer?.let { renderer ->
             if (renderer.isDisplayingFlutterUi) {
@@ -68,7 +67,10 @@ class MainActivity : FlutterActivity() {
             "com.follow.clash/startup_diagnostics",
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method != "setStatus") {
+                if (call.method == "hide") {
+                    runOnUiThread { nativeStatusView?.visibility = View.GONE }
+                    result.success(null)
+                } else if (call.method != "setStatus") {
                     result.notImplemented()
                 } else {
                     val status = call.arguments as? String
@@ -92,6 +94,27 @@ class MainActivity : FlutterActivity() {
                 "FlutterEngine ready; waiting for the first Flutter UI frame."
             },
         )
+    }
+
+    /// 不少国产系统默认只给 Flutter 60Hz，这里请求同分辨率下刷新率最高的显示模式。
+    private fun requestHighestRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val display = display ?: return
+            val current = display.mode
+            val best = display.supportedModes
+                .filter {
+                    it.physicalWidth == current.physicalWidth &&
+                        it.physicalHeight == current.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.modeId != current.modeId || window.attributes.preferredDisplayModeId != best.modeId) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = best.modeId
+                    preferredRefreshRate = best.refreshRate
+                }
+            }
+        }
     }
 
     private fun installNativeStatusView() {

@@ -57,6 +57,43 @@ class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
     });
   }
 
+  bool _smartSelecting = false;
+
+  /// 智能选择（移植自 FlClash 访问控制）：识别国内应用，白名单里只勾选
+  /// 国外应用走代理；不在当前列表里的已选项原样保留。
+  Future<void> _smartSelect() async {
+    final packages = ref.read(packagesProvider);
+    if (packages.isEmpty || _smartSelecting) return;
+    setState(() => _smartSelecting = true);
+    List<String> chinaNames = const [];
+    try {
+      chinaNames = await ref
+          .read(systemActionProvider.notifier)
+          .getChinaPackageNames();
+    } catch (_) {
+      if (mounted) setState(() => _smartSelecting = false);
+      return;
+    }
+    if (!mounted) return;
+    final china = chinaNames.toSet();
+    final visible = {
+      for (final package in packages)
+        if (!package.system) package.packageName,
+    };
+    ref.read(accessControlStateProvider.notifier).update((state) {
+      final hidden = state.acceptList.where((name) => !visible.contains(name));
+      return state.copyWith(
+        enable: true,
+        mode: AccessControlMode.acceptSelected,
+        acceptList: [
+          ...hidden,
+          ...visible.where((name) => !china.contains(name)),
+        ],
+      );
+    });
+    setState(() => _smartSelecting = false);
+  }
+
   Future<void> _openSettings() async {
     await ref.read(systemActionProvider.notifier).openAppSettings();
   }
@@ -205,11 +242,38 @@ class _SelfAccessPageState extends ConsumerState<SelfAccessPage> {
             if (whitelist) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: GlassTextField(
-                  controller: _searchController,
-                  placeholder: '搜索应用',
-                  autocorrect: false,
-                  onChanged: (value) => setState(() => _query = value),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GlassTextField(
+                        controller: _searchController,
+                        placeholder: '搜索应用',
+                        autocorrect: false,
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SelfTap(
+                      radius: 999,
+                      color: palette.innerSolid,
+                      onTap: packages.isEmpty ? null : _smartSelect,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          _smartSelecting ? '识别中…' : '智能选择',
+                          style: selfStyle(
+                            context,
+                            AppTextStyle.subheadline,
+                            color: palette.accent,
+                            emphasized: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(

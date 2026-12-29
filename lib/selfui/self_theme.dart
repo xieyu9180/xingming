@@ -102,7 +102,8 @@ class SelfCard extends StatelessWidget {
       color: solid ? palette.cardSolid : null,
       shape: const LiquidRoundedSuperellipse(borderRadius: 28),
       surfaceStyle: solid ? GlassSurfaceStyle.solid : GlassSurfaceStyle.glass,
-      child: child,
+      // 内容（网速、时长等）频繁刷新时，只重绘内容层，不连带玻璃层。
+      child: RepaintBoundary(child: child),
     );
   }
 }

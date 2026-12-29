@@ -77,7 +77,6 @@ class _StatusCard extends ConsumerWidget {
       IpQuality(asn: final asn?) => 'AS$asn',
       _ => null,
     };
-    final runTime = ref.watch(runTimeProvider);
     return SelfCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,9 +139,14 @@ class _StatusCard extends ConsumerWidget {
                     const SizedBox(height: 18),
                     Row(
                       children: [
-                        _Metric(
-                          label: '运行时长',
-                          value: running ? getTimeText(runTime) : '—',
+                        // 运行时长每秒变化，单独订阅，避免整张玻璃卡片每秒重建。
+                        Consumer(
+                          builder: (context, ref, _) => _Metric(
+                            label: '运行时长',
+                            value: running
+                                ? getTimeText(ref.watch(runTimeProvider))
+                                : '—',
+                          ),
                         ),
                         const SizedBox(width: 28),
                         Expanded(
