@@ -81,11 +81,11 @@ class _SelfHomePageState extends ConsumerState<SelfHomePage> {
                     padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
                     child: Text(
                       titles[_tab],
-                      style: selfStyle(
-                        context,
-                        AppTextStyle.largeTitle,
-                        emphasized: true,
-                      ),
+                      // This context is above SelfTheme, so use the palette
+                      // directly instead of SelfTheme.of via selfStyle.
+                      style: AppTextStyle.largeTitle
+                          .of(context, emphasized: true)
+                          .copyWith(color: palette.text),
                     ),
                   ),
                   Expanded(
